@@ -1,0 +1,1 @@
+{"description":"Tideward Survey — a left-rail command-deck space exploration game for the make.fun best-space-exploration-game bounty.","name":"tideward-survey-entry-v6","private":true,"scripts":{"hand-in":"mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts","serve":"node serve.ts"},"version":"1.0.0"}
