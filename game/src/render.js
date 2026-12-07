@@ -590,13 +590,43 @@ function drawChart(ctx, S, world) {
     ctx.clip();
     ctx.strokeStyle = 'rgba(255,140,100,0.35)';
     ctx.lineWidth = 1.4;
-    for (let hx = bx - PLOT.h; hx < bx + bw; hx += 22) {
+    for (let hx = bx - PLOT.h; hx < bx + bw; hx += 16) {
       ctx.beginPath();
       ctx.moveTo(hx, PLOT.y + PLOT.h + 8);
       ctx.lineTo(hx + PLOT.h + 16, PLOT.y - 8);
       ctx.stroke();
     }
+    // glass shards adrift in the band — fixed by index hash, so the wall
+    // is broken glass, not wallpaper, and never flickers between frames
+    for (let i = 0; i < 16; i++) {
+      const rnd = (k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const sx = bx + rnd(1) * bw;
+      const sy = PLOT.y + rnd(2) * PLOT.h;
+      const s1 = 10 + rnd(3) * 26;
+      const s2 = 6 + rnd(4) * 18;
+      ctx.fillStyle = `rgba(255,190,170,${0.05 + rnd(5) * 0.07})`;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + s1, sy + s2 * 0.4);
+      ctx.lineTo(sx + s1 * 0.3, sy + s2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,210,190,0.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     ctx.restore();
+    // the wall names itself along its trailing edge
+    if (bw > 60) {
+      ctx.save();
+      ctx.translate(Math.min(trailX, PLOT.x + PLOT.w + 14) - 12, PLOT.y + PLOT.h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = F_NAME;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,196,175,0.85)';
+      ctx.fillText('G L A S S   S T O R M', 0, 5);
+      ctx.restore();
+    }
     if (edgeX >= PLOT.x - 14 && edgeX <= PLOT.x + PLOT.w + 14) {
       ctx.strokeStyle = '#ff8a66';
       ctx.lineWidth = 3;
@@ -635,6 +665,7 @@ function drawChart(ctx, S, world) {
   // systems
   S.ui.chartNodes = [];
   const labelRects = [];
+  const labelJobs = [];
   for (const site of world.sites) {
     const [x, y] = chartPt(site.x, site.y);
     const spec = CLASSES[site.cls];
@@ -645,7 +676,7 @@ function drawChart(ctx, S, world) {
       ctx.fill();
       continue;
     }
-    const r = site.cls === 'tide' && site.radius > 200 ? 19 : 8 + site.radius / 18;
+    const r = site.cls === 'tide' && site.radius > 200 ? 22 : 8 + site.radius / 18;
     ctx.fillStyle = spec.glow;
     ctx.beginPath();
     ctx.arc(x, y, r * 1.9, 0, Math.PI * 2);
@@ -673,41 +704,65 @@ function drawChart(ctx, S, world) {
       ctx.setLineDash([]);
       ctx.lineWidth = 1;
     }
-    // the name, set large — the chart is read, not squinted at. Labels
-    // alternate sides by site so neighbours do not write over each other.
+    // the name is placed in the label phase below, once every world is
+    // drawn — so no planet ever paints over a name, and names are placed
+    // against the full field, not just the neighbours already drawn
     ctx.font = F_NAME;
     const labelW = ctx.measureText(site.name.toUpperCase()).width;
     let flip = (site.id % 2 === 1) || (x + r + 12 + labelW > PLOT.x + PLOT.w);
     if (flip && x - r - 10 - labelW < 4) flip = false; // never write off the chart's edge
-    // and never write under the ship marker: if the helm sits inside the
-    // label's ground, the name takes the other side
-    const [spx, spy] = chartPt(S.ship.x, S.ship.y);
-    const lx0 = flip ? x - r - 10 - labelW : x + r + 10;
-    if (spx > lx0 - 12 && spx < lx0 + labelW + 12 && Math.abs(spy - y) < 22) flip = !flip;
-    ctx.textAlign = flip ? 'right' : 'left';
-    const lx = flip ? x - r - 10 : x + r + 10;
-    // labels keep clear of each other: a name that would write over a
-    // neighbour steps down a line instead
-    const rx0 = flip ? lx - labelW : lx;
-    let ly = y + 6;
-    let shifts = 0;
-    while (shifts < 4 && labelRects.some((rc) => rx0 - 6 < rc.x1 && rx0 + labelW + 6 > rc.x0 && ly - 15 < rc.y1 && ly + 6 > rc.y0)) {
-      ly += 20;
-      shifts++;
+    labelJobs.push({ site, x, y, r, labelW, flip });
+    S.ui.chartNodes.push({ site, x, y, r: Math.max(16, r + 4) });
+  }
+  // Bellfast's ground is spoken for before any site name is placed
+  {
+    const [bx, by] = chartPt(world.station.x, world.station.y);
+    ctx.font = F_NAME;
+    const bw0 = ctx.measureText('BELLFAST').width;
+    labelRects.push({ x0: bx + 10, x1: bx + 22 + bw0, y0: by - 9, y1: by + 12 });
+  }
+  // label phase: every name gets the clearest ground on offer. Candidates
+  // walk both sides of the world and step up or down a line at a time; a
+  // plate that would cover a neighbour's name or another world's heart
+  // costs dear, so crowded ground spreads instead of stacking.
+  const [shipCx, shipCy] = chartPt(S.ship.x, S.ship.y);
+  const hearts = labelJobs.map((j) => ({ x: j.x, y: j.y }));
+  for (const job of labelJobs) {
+    const { site, x, y, r, labelW } = job;
+    let best = null;
+    for (const side of [job.flip, !job.flip]) {
+      const lx = side ? x - r - 10 : x + r + 10;
+      const rx0 = side ? lx - labelW : lx;
+      if (rx0 - 6 < PLOT.x - 12 || rx0 + labelW + 6 > PLOT.x + PLOT.w + 12) continue;
+      for (const dy of [0, 20, -20, 40, -40, 60]) {
+        const ly = y + 6 + dy;
+        const rect = { x0: rx0 - 6, x1: rx0 + labelW + 6, y0: ly - 15, y1: ly + 6 };
+        let score = 0;
+        for (const rc of labelRects) {
+          if (rect.x0 < rc.x1 && rect.x1 > rc.x0 && rect.y0 < rc.y1 && rect.y1 > rc.y0) score += 3;
+        }
+        for (const h of hearts) {
+          if (h.x === x && h.y === y) continue;
+          if (h.x > rect.x0 - 2 && h.x < rect.x1 + 2 && h.y > rect.y0 - 2 && h.y < rect.y1 + 2) score += 1;
+        }
+        if (shipCx > rect.x0 - 4 && shipCx < rect.x1 + 4 && shipCy > rect.y0 - 4 && shipCy < rect.y1 + 4) score += 3;
+        if (!best || score < best.score) best = { score, side, lx, ly, rect };
+        if (score === 0) break;
+      }
+      if (best && best.score === 0) break;
     }
-    // a dark plate behind every name, so the word reads clean on any
-    // ground the nebula lays under it
-    const plate = { x0: rx0 - 6, x1: rx0 + labelW + 6, y0: ly - 15, y1: ly + 6 };
-    labelRects.push(plate);
+    if (!best) continue;
+    labelRects.push(best.rect);
     ctx.fillStyle = 'rgba(5,12,16,0.58)';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(plate.x0, plate.y0, plate.x1 - plate.x0, plate.y1 - plate.y0, 5);
-    else ctx.rect(plate.x0, plate.y0, plate.x1 - plate.x0, plate.y1 - plate.y0);
+    if (ctx.roundRect) ctx.roundRect(best.rect.x0, best.rect.y0, best.rect.x1 - best.rect.x0, best.rect.y1 - best.rect.y0, 5);
+    else ctx.rect(best.rect.x0, best.rect.y0, best.rect.x1 - best.rect.x0, best.rect.y1 - best.rect.y0);
     ctx.fill();
+    ctx.font = F_NAME;
+    ctx.textAlign = best.side ? 'right' : 'left';
     ctx.fillStyle = site.charted ? INK : DIM;
-    ctx.fillText(site.name.toUpperCase(), lx, ly);
+    ctx.fillText(site.name.toUpperCase(), best.lx, best.ly);
     ctx.textAlign = 'left';
-    S.ui.chartNodes.push({ site, x, y, r: Math.max(16, r + 4) });
   }
   // Bellfast
   {
