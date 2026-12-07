@@ -200,6 +200,7 @@ function raiseDecision(S, kind, site) {
     title: kind === 'storm'
       ? `${def.title} — ${stormEtaText(S, S.ship.x)} TO THE WRENLIGHT`
       : def.title,
+    voice: def.voice,
     a: def.a,
     b: def.b,
   };

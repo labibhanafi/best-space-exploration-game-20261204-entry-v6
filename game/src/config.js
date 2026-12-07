@@ -169,11 +169,13 @@ export const STORM = {
 export const DECISIONS = {
   storm: {
     title: 'GLASS STORM WALL',
+    voice: 'OKAFOR: "Glass all the way up, Captain."',
     a: { label: 'RIDE IT OUT', sub: 'FREE · HULL −6 · +120 SCORE' },
     b: { label: 'BURN CLEAR', sub: '−14 FUEL · SAFE PASSAGE' },
   },
   hulk: {
     title: 'THE HULK ASKS A QUESTION',
+    voice: 'IHARA: "Sealed holds are never empty."',
     a: { label: 'STRIP HER', sub: '+18–30 CR NOW · NO RELIC' },
     b: { label: 'SEARCH HER PROPERLY', sub: '−6 POWER · RELIC CHANCE UP' },
   },

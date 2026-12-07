@@ -80,6 +80,7 @@ function stageLaunch(S, world) {
     kind: 'storm',
     site: null,
     title: 'GLASS STORM WALL — 02:44 TO THE WRENLIGHT',
+    voice: DECISIONS.storm.voice,
     a: DECISIONS.storm.a,
     b: DECISIONS.storm.b,
   };

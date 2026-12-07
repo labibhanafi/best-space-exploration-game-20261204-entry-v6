@@ -54,27 +54,27 @@ function makeNebula() {
   c.width = 1600;
   c.height = 1000;
   const g = c.getContext('2d');
-  g.fillStyle = '#1d323a';
+  g.fillStyle = '#15252d';
   g.fillRect(0, 0, c.width, c.height);
   const rng = mulberry32(4177);
   const hues = ['30,170,155', '225,110,150', '130,105,225', '85,195,125', '235,175,85', '70,175,235', '240,130,90'];
   for (let i = 0; i < 175; i++) {
     const x = rng() * c.width;
     const y = rng() * c.height;
-    const r = 70 + rng() * 260;
+    const r = 60 + rng() * 200;
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
     const col = hues[Math.floor(rng() * hues.length)];
-    grad.addColorStop(0, `rgba(${col},${0.13 + rng() * 0.16})`);
+    grad.addColorStop(0, `rgba(${col},${0.10 + rng() * 0.11})`);
     grad.addColorStop(1, `rgba(${col},0)`);
     g.fillStyle = grad;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 18; i++) {
     const x = rng() * c.width;
     const y = rng() * c.height;
     const r = 16 + rng() * 44;
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, 'rgba(240,250,255,0.20)');
+    grad.addColorStop(0, 'rgba(240,250,255,0.10)');
     grad.addColorStop(1, 'rgba(240,250,255,0)');
     g.fillStyle = grad;
     g.fillRect(x - r, y - r, r * 2, r * 2);
@@ -424,7 +424,7 @@ function drawInset(ctx, S, world) {
   ctx.beginPath();
   ctx.rect(INSET.x, INSET.y, INSET.w, INSET.h);
   ctx.clip();
-  ctx.fillStyle = '#1d323a';
+  ctx.fillStyle = '#15252d';
   ctx.fillRect(INSET.x, INSET.y, INSET.w, INSET.h);
   if (nebulaTile) {
     const ox = ((-view.camX * 0.16) % 1600 + 1600) % 1600;
@@ -535,14 +535,14 @@ function drawInset(ctx, S, world) {
 // ---- the great chart --------------------------------------------------------------
 function drawChart(ctx, S, world) {
   // ground: nebula wash over teal slate, colour across the whole frame
-  ctx.fillStyle = '#1d323a';
+  ctx.fillStyle = '#15252d';
   ctx.fillRect(CHART.x, CHART.y, CHART.w, CHART.h);
   if (nebulaTile) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(CHART.x, CHART.y, CHART.w, CHART.h);
     ctx.clip();
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.85;
     ctx.drawImage(nebulaTile, -120, 30, 1250, 782);
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -645,19 +645,15 @@ function drawChart(ctx, S, world) {
       ctx.fill();
       continue;
     }
-    const r = site.cls === 'tide' && site.radius > 200 ? 16 : 7 + site.radius / 20;
+    const r = site.cls === 'tide' && site.radius > 200 ? 19 : 8 + site.radius / 18;
     ctx.fillStyle = spec.glow;
     ctx.beginPath();
     ctx.arc(x, y, r * 1.9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = spec.colour;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.beginPath();
-    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.32, 0, Math.PI * 2);
-    ctx.fill();
+    // a shaded world, not a flat dot: gradient sphere with a terminator,
+    // so every system on the chart reads as a place
+    sphereBase(ctx, x, y, r, spec);
+    shade(ctx, x, y, r);
     if (site.cls === 'tide' || site.cls === 'bell') { // a ring around the great ones
       ctx.strokeStyle = spec.colour;
       ctx.globalAlpha = 0.65;
@@ -695,14 +691,19 @@ function drawChart(ctx, S, world) {
     const rx0 = flip ? lx - labelW : lx;
     let ly = y + 6;
     let shifts = 0;
-    while (shifts < 3 && labelRects.some((rc) => rx0 < rc.x1 && rx0 + labelW > rc.x0 && ly - 13 < rc.y1 && ly + 5 > rc.y0)) {
-      ly += 21;
+    while (shifts < 4 && labelRects.some((rc) => rx0 - 6 < rc.x1 && rx0 + labelW + 6 > rc.x0 && ly - 15 < rc.y1 && ly + 6 > rc.y0)) {
+      ly += 20;
       shifts++;
     }
-    labelRects.push({ x0: rx0, x1: rx0 + labelW, y0: ly - 13, y1: ly + 5 });
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(10,20,24,0.88)';
-    ctx.strokeText(site.name.toUpperCase(), lx, ly);
+    // a dark plate behind every name, so the word reads clean on any
+    // ground the nebula lays under it
+    const plate = { x0: rx0 - 6, x1: rx0 + labelW + 6, y0: ly - 15, y1: ly + 6 };
+    labelRects.push(plate);
+    ctx.fillStyle = 'rgba(5,12,16,0.58)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(plate.x0, plate.y0, plate.x1 - plate.x0, plate.y1 - plate.y0, 5);
+    else ctx.rect(plate.x0, plate.y0, plate.x1 - plate.x0, plate.y1 - plate.y0);
+    ctx.fill();
     ctx.fillStyle = site.charted ? INK : DIM;
     ctx.fillText(site.name.toUpperCase(), lx, ly);
     ctx.textAlign = 'left';
@@ -718,9 +719,12 @@ function drawChart(ctx, S, world) {
     ctx.arc(x, y, 13, 0, Math.PI * 2);
     ctx.stroke();
     ctx.font = F_NAME;
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(10,20,24,0.88)';
-    ctx.strokeText('BELLFAST', x + 16, y + 6);
+    const bw = ctx.measureText('BELLFAST').width;
+    ctx.fillStyle = 'rgba(5,12,16,0.58)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x + 10, y - 9, bw + 12, 21, 5);
+    else ctx.rect(x + 10, y - 9, bw + 12, 21);
+    ctx.fill();
     ctx.fillStyle = INK;
     ctx.fillText('BELLFAST', x + 16, y + 6);
     S.ui.chartNodes.push({ site: world.station, x, y, r: 16 });
@@ -743,25 +747,44 @@ function drawChart(ctx, S, world) {
   ctx.restore();
   ctx.restore();
 
-  // chapter + route: the chart's own headline lines, set large
+  // chapter + route: the chart's own headline lines, set large on a
+  // dark pill with a coral edge — the frame's anchor, read first
   ctx.textAlign = 'left';
-  ctx.fillStyle = ACCENT;
-  ctx.font = F_CHAP;
   const chapter = CHAPTERS[S.chapter];
-  ctx.fillText(`${chapter.name.toUpperCase()} · SOL ${S.sol} · CHARTED ${S.charted}/21`, PLOT.x, 74);
-  ctx.font = F_BODY;
+  const chapterText = `${chapter.name.toUpperCase()} · SOL ${S.sol} · CHARTED ${S.charted}/21`;
+  let routeText;
+  let routeColour = INK;
   if (S.objectiveSite) {
     const dObj = Math.hypot(S.objectiveSite.x - S.ship.x, S.objectiveSite.y - S.ship.y);
     const dSt = Math.hypot(world.station.x - S.ship.x, world.station.y - S.ship.y);
     const fObj = Math.max(1, Math.round(dObj / 118));
     const fSt = Math.max(1, Math.round(dSt / 118));
     const verdict = S.fuel >= fObj + 8 ? 'ENOUGH IN THE TANKS' : S.fuel >= fObj ? 'ENOUGH, BARELY' : 'NOT ENOUGH — BELLFAST FIRST';
-    ctx.fillStyle = S.fuel >= fObj ? INK : BAD;
-    ctx.fillText(`ROUTE → ${S.objectiveSite.name.toUpperCase()} ≈${fObj} FUEL · BELLFAST ≈${fSt} FUEL — ${verdict}`, PLOT.x, 100);
+    routeText = `ROUTE → ${S.objectiveSite.name.toUpperCase()} ≈${fObj} FUEL · BELLFAST ≈${fSt} FUEL — ${verdict}`;
+    routeColour = S.fuel >= fObj ? INK : BAD;
   } else {
-    ctx.fillStyle = INK;
-    ctx.fillText('ROUTE → NO CONTACT — SWEEP WITH E (SCAN)', PLOT.x, 100);
+    routeText = 'ROUTE → NO CONTACT — SWEEP WITH E (SCAN)';
   }
+  ctx.font = F_CHAP;
+  const wChap = ctx.measureText(chapterText).width;
+  ctx.font = F_BODY;
+  const wRoute = ctx.measureText(routeText).width;
+  const pillW = Math.max(wChap, wRoute) + 30;
+  ctx.fillStyle = 'rgba(7,16,20,0.82)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(PLOT.x - 10, 52, pillW, 58, 10);
+  else ctx.rect(PLOT.x - 10, 52, pillW, 58);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,138,102,0.55)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.fillStyle = ACCENT;
+  ctx.font = F_CHAP;
+  ctx.fillText(chapterText, PLOT.x, 74);
+  ctx.font = F_BODY;
+  ctx.fillStyle = routeColour;
+  ctx.fillText(routeText, PLOT.x, 100);
   // the legend, one line, every class by its colour and short name
   const SHORT = { tide: 'TIDE', glass: 'GLASS', choir: 'CHOIR', rust: 'RUST', reef: 'REEF', hulk: 'HULK', bell: 'SIGNAL' };
   let lx = PLOT.x;
@@ -855,7 +878,7 @@ function drawDecision(ctx, S) {
   const x = COL_X;
   const y = 298;
   const w = COL_W;
-  const h = 174;
+  const h = 178;
   panel(ctx, x, y, w, h);
   S.ui.decisionA = null;
   S.ui.decisionB = null;
@@ -878,8 +901,16 @@ function drawDecision(ctx, S) {
   const d = S.decision;
   ctx.fillStyle = ACCENT;
   ctx.font = F_CHAP;
-  const lines = wrapText(ctx, d.title, x + 12, y + 30, w - 24, 24, 2);
-  const by = y + 34 + lines * 24;
+  const lines = wrapText(ctx, d.title, x + 12, y + 28, w - 24, 22, 2);
+  // the crew's voice, one line under the title: a person, not a dialog box
+  let voiceY = y + 28 + lines * 22;
+  if (d.voice) {
+    ctx.font = 'italic 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#ffd9c9';
+    ctx.fillText(d.voice, x + 12, voiceY);
+    voiceY += 2;
+  }
+  const by = Math.max(voiceY + 12, y + h - 94);
   const drawButton = (rect, key, opt) => {
     ctx.fillStyle = 'rgba(255,138,102,0.14)';
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
@@ -888,14 +919,14 @@ function drawDecision(ctx, S) {
     ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
     ctx.fillStyle = INK;
     ctx.font = F_BODY_B;
-    ctx.fillText(`[${key}] ${opt.label}`, rect.x + 10, rect.y + 21);
+    ctx.fillText(`[${key}] ${opt.label}`, rect.x + 10, rect.y + 19);
     ctx.font = F_SMALL;
     ctx.fillStyle = '#ffd9c9';
-    ctx.fillText(opt.sub, rect.x + 10, rect.y + 41);
+    ctx.fillText(opt.sub, rect.x + 10, rect.y + 34);
     ctx.lineWidth = 1;
   };
-  S.ui.decisionA = { x: x + 10, y: by, w: w - 20, h: 46 };
-  S.ui.decisionB = { x: x + 10, y: by + 54, w: w - 20, h: 46 };
+  S.ui.decisionA = { x: x + 10, y: by, w: w - 20, h: 40 };
+  S.ui.decisionB = { x: x + 10, y: by + 46, w: w - 20, h: 40 };
   drawButton(S.ui.decisionA, '1', d.a);
   drawButton(S.ui.decisionB, '2', d.b);
 }
@@ -903,9 +934,9 @@ function drawDecision(ctx, S) {
 // ---- the verb panel: what the ship can do besides fly ----------------------------------
 function drawVerbs(ctx, S, world) {
   const x = COL_X;
-  const y = 480;
+  const y = 484;
   const w = COL_W;
-  const h = 88;
+  const h = 84;
   panel(ctx, x, y, w, h);
   S.ui.verbJ = { x: x + 8, y: y + 30, w: w - 16, h: 26 };
   S.ui.verbK = { x: x + 8, y: y + 56, w: w - 16, h: 26 };
